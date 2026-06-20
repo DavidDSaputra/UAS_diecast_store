@@ -21,7 +21,7 @@ class DioClient {
 
     dio.interceptors.add(InterceptorsWrapper(
       onRequest: (options, handler) async {
-        debugPrint('[REQUEST] ${options.method} ${options.path}');
+        debugPrint('[REQUEST] ${options.method} ${options.uri}');
         final token = await SecureStorageService.getToken();
         if (token != null) {
           options.headers['Authorization'] = 'Bearer $token';
@@ -29,11 +29,13 @@ class DioClient {
         handler.next(options);
       },
       onResponse: (response, handler) {
-        debugPrint('[RESPONSE] ${response.statusCode} ${response.requestOptions.path}');
+        debugPrint('[RESPONSE] ${response.statusCode} ${response.requestOptions.uri}');
         handler.next(response);
       },
       onError: (error, handler) async {
-        debugPrint('[ERROR] ${error.response?.statusCode} ${error.requestOptions.path}');
+        debugPrint(
+          '[ERROR] ${error.response?.statusCode} ${error.requestOptions.uri} ${error.message}',
+        );
         if (error.response?.statusCode == 401) {
           await SecureStorageService.clearAll();
         }

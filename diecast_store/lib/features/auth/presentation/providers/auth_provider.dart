@@ -1,7 +1,9 @@
 import 'package:firebase_auth/firebase_auth.dart';
-import 'package:flutter/material.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:google_sign_in/google_sign_in.dart';
 
+import '../../../../core/constants/google_auth_constants.dart';
 import '../../../../core/services/secure_storage.dart';
 import '../../data/repositories/auth_repository_impl.dart';
 
@@ -33,7 +35,10 @@ class AuthProvider extends ChangeNotifier {
   bool get isLoading => _status == AuthStatus.loading;
 
   AuthProvider() {
-    _googleSignIn = GoogleSignIn();
+    _googleSignIn = GoogleSignIn(
+      scopes: const ['email', 'profile'],
+      serverClientId: GoogleAuthConstants.serverClientId,
+    );
   }
 
   Future<void> initialize() async {
@@ -115,6 +120,18 @@ class AuthProvider extends ChangeNotifier {
   Future<bool> loginWithGoogle() async {
     _setLoading();
     try {
+      if (!_supportsGoogleSignIn) {
+        _setError('Login Google hanya didukung di Android, iOS, macOS, dan Web.');
+        return false;
+      }
+
+      if (kIsWeb) {
+        final userCred = await _auth.signInWithPopup(GoogleAuthProvider());
+        _firebaseUser = userCred.user;
+        return await _verifyTokenToBackend();
+      }
+
+      await _googleSignIn.signOut();
       final googleUser = await _googleSignIn.signIn();
       if (googleUser == null) {
         _setError('Login Google dibatalkan');
@@ -122,6 +139,13 @@ class AuthProvider extends ChangeNotifier {
       }
 
       final googleAuth = await googleUser.authentication;
+      if (googleAuth.accessToken == null && googleAuth.idToken == null) {
+        _setError(
+          'Google Sign-In gagal mengambil token. Cek konfigurasi Firebase Android, web client ID, dan SHA-1 debug.',
+        );
+        return false;
+      }
+
       final credential = GoogleAuthProvider.credential(
         accessToken: googleAuth.accessToken,
         idToken: googleAuth.idToken,
@@ -130,6 +154,12 @@ class AuthProvider extends ChangeNotifier {
       _firebaseUser = userCred.user;
 
       return await _verifyTokenToBackend();
+    } on PlatformException catch (e) {
+      _setError(_mapGooglePlatformError(e));
+      return false;
+    } on FirebaseAuthException catch (e) {
+      _setError(_mapFirebaseAuthError(e));
+      return false;
     } catch (e) {
       _setError('Gagal login dengan Google: $e');
       return false;
@@ -187,16 +217,9 @@ class AuthProvider extends ChangeNotifier {
       notifyListeners();
       return true;
     } on Exception catch (e) {
-      // Fallback: jika backend error tapi email sudah verified, proceed ke dashboard
-      if (_firebaseUser?.emailVerified ?? false) {
-        debugPrint('[WARNING] Backend token verification failed: $e. Proceeding with Firebase user.');
-        _status = AuthStatus.authenticated;
-        // Simpan Firebase UID sementara sebagai fallback token
-        await SecureStorageService.saveToken(_firebaseUser?.uid ?? 'fallback_token');
-        notifyListeners();
-        return true;
-      }
-      _setError('Verifikasi token gagal: $e');
+      _setError(
+        'Verifikasi token ke backend gagal. Pastikan service Go aktif dan URL API sudah benar. Detail: $e',
+      );
       return false;
     }
   }
@@ -224,6 +247,16 @@ class AuthProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  bool get _supportsGoogleSignIn {
+    if (kIsWeb) return true;
+    return switch (defaultTargetPlatform) {
+      TargetPlatform.android ||
+      TargetPlatform.iOS ||
+      TargetPlatform.macOS => true,
+      _ => false,
+    };
+  }
+
   String _mapFirebaseError(String code) {
     return switch (code) {
       'email-already-in-use' => 'Email sudah terdaftar. Gunakan email lain.',
@@ -234,5 +267,34 @@ class AuthProvider extends ChangeNotifier {
       'network-request-failed' => 'Tidak ada koneksi internet.',
       _ => 'Terjadi kesalahan. Coba lagi.',
     };
+  }
+
+  String _mapFirebaseAuthError(FirebaseAuthException e) {
+    return switch (e.code) {
+      'account-exists-with-different-credential' =>
+        'Email ini sudah terdaftar dengan metode login lain.',
+      'invalid-credential' =>
+        'Credential Google tidak valid. Coba login ulang.',
+      'operation-not-allowed' =>
+        'Login Google belum diaktifkan di Firebase Authentication.',
+      'network-request-failed' =>
+        'Koneksi internet bermasalah saat login Google.',
+      _ => 'Firebase Auth error (${e.code}): ${e.message ?? 'tanpa detail'}',
+    };
+  }
+
+  String _mapGooglePlatformError(PlatformException e) {
+    final details = '${e.code} ${e.message ?? ''}'.toLowerCase();
+    if (details.contains('10') ||
+        details.contains('api_exception') ||
+        details.contains('developer_error')) {
+      return 'Google Sign-In ditolak oleh konfigurasi Android. Biasanya SHA-1/SHA-256 debug belum didaftarkan di Firebase.';
+    }
+
+    if (details.contains('sign_in_failed')) {
+      return 'Google Sign-In gagal. Periksa koneksi, akun Google di device, dan konfigurasi Firebase.';
+    }
+
+    return 'Google Sign-In error (${e.code}): ${e.message ?? 'tanpa detail'}';
   }
 }
