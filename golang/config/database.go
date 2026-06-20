@@ -46,6 +46,10 @@ func InitDatabase() {
 	err = DB.AutoMigrate(
 		&models.User{},
 		&models.Product{},
+		&models.CartItem{},
+		&models.Order{},
+		&models.OrderItem{},
+		&models.OTPCode{},
 	)
 	if err != nil {
 		log.Fatalf("auto migrate gagal: %v", err)

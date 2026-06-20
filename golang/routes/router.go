@@ -23,6 +23,9 @@ func SetupRouter() *gin.Engine {
 
 	authHandler := handlers.NewAuthHandler()
 	productHandler := handlers.NewProductHandler()
+	cartHandler := handlers.NewCartHandler()
+	orderHandler := handlers.NewOrderHandler()
+	otpHandler := handlers.NewOTPHandler()
 
 	v1 := r.Group("/v1")
 	{
@@ -50,6 +53,28 @@ func SetupRouter() *gin.Engine {
 					adminProducts.PUT("/:id", productHandler.Update)
 					adminProducts.DELETE("/:id", productHandler.Delete)
 				}
+			}
+
+			cart := protected.Group("/cart")
+			{
+				cart.GET("", cartHandler.GetCart)
+				cart.POST("", cartHandler.AddToCart)
+				cart.PUT("/:id", cartHandler.UpdateCartItem)
+				cart.DELETE("/:id", cartHandler.RemoveCartItem)
+				cart.DELETE("", cartHandler.ClearCart)
+			}
+
+			otp := protected.Group("/otp")
+			{
+				otp.POST("/send-email", otpHandler.SendEmail)
+				otp.POST("/confirm", otpHandler.Confirm)
+			}
+
+			orders := protected.Group("/orders")
+			{
+				orders.POST("/checkout", orderHandler.Checkout)
+				orders.GET("", orderHandler.GetMyOrders)
+				orders.GET("/:id", orderHandler.GetOrderDetail)
 			}
 		}
 	}
