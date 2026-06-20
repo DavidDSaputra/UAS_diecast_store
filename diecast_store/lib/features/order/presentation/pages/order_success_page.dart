@@ -1,0 +1,374 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../../../../core/routes/app_router.dart';
+import '../../../../core/utils/price_formatter.dart';
+import '../../data/models/order_model.dart';
+import '../providers/order_provider.dart';
+
+enum PaymentCheckStatus { idle, checking, success }
+
+class OrderSuccessPage extends StatefulWidget {
+  final OrderModel order;
+
+  const OrderSuccessPage({super.key, required this.order});
+
+  @override
+  State<OrderSuccessPage> createState() => _OrderSuccessPageState();
+}
+
+class _OrderSuccessPageState extends State<OrderSuccessPage> {
+  PaymentCheckStatus _payStatus = PaymentCheckStatus.idle;
+  bool _gopayLaunched = false;
+
+  Future<void> _checkStatus() async {
+    setState(() => _payStatus = PaymentCheckStatus.checking);
+    final latest =
+        await context.read<OrderProvider>().fetchOrderDetail(widget.order.id);
+    if (!mounted) {
+      return;
+    }
+
+    if (latest != null && latest.status != 'pending') {
+      setState(() => _payStatus = PaymentCheckStatus.success);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+            content: Text('Status pembayaran: ${_statusLabel(latest.status)}')),
+      );
+      return;
+    }
+
+    setState(() => _payStatus = PaymentCheckStatus.idle);
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(content: Text('Belum ada perubahan status pembayaran')),
+    );
+  }
+
+  void _openGopayInfo() {
+    setState(() => _gopayLaunched = true);
+    ScaffoldMessenger.of(context).showSnackBar(
+      const SnackBar(
+        content: Text(
+            'Selesaikan pembayaran di aplikasi GoPay, lalu cek status kembali'),
+      ),
+    );
+  }
+
+  String _statusLabel(String status) {
+    return switch (status) {
+      'pending' => 'Menunggu Pembayaran',
+      'processing' => 'Sedang Diproses',
+      'shipped' => 'Dikirim',
+      'delivered' => 'Diterima',
+      'cancelled' => 'Dibatalkan',
+      _ => status,
+    };
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final order = widget.order;
+    final isGopay = order.paymentMethod == 'gopay';
+    final isVa = order.paymentMethod == 'virtual_account';
+
+    return Scaffold(
+      appBar: AppBar(
+        title: const Text('Pesanan Berhasil'),
+        automaticallyImplyLeading: false,
+      ),
+      body: ListView(
+        padding: const EdgeInsets.all(20),
+        children: [
+          Container(
+            width: 88,
+            height: 88,
+            margin: const EdgeInsets.only(bottom: 16),
+            decoration: BoxDecoration(
+              color: Colors.green.withAlpha(25),
+              shape: BoxShape.circle,
+            ),
+            child:
+                const Icon(Icons.check_circle, size: 52, color: Colors.green),
+          ),
+          const Text(
+            'Pesanan berhasil dibuat',
+            style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 8),
+          Text(
+            'Order #${order.id} sedang menunggu proses pembayaran.',
+            style: TextStyle(color: Colors.grey.shade700),
+          ),
+          const SizedBox(height: 20),
+          _InfoCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                _InfoRow(label: 'Status', value: _statusLabel(order.status)),
+                _InfoRow(
+                    label: 'Metode Bayar',
+                    value: _paymentLabel(order.paymentMethod)),
+                _InfoRow(
+                    label: 'Total', value: formatRupiah(order.totalAmount)),
+                _InfoRow(label: 'Alamat', value: order.shippingAddress),
+                if (order.notes.isNotEmpty)
+                  _InfoRow(label: 'Catatan', value: order.notes),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          if (isGopay)
+            _GopaySection(
+              order: order,
+              payStatus: _payStatus,
+              gopayLaunched: _gopayLaunched,
+              onOpenGopay: _openGopayInfo,
+              onCheckStatus: _checkStatus,
+            )
+          else
+            _TransferSection(
+              order: order,
+              isVirtualAccount: isVa,
+              payStatus: _payStatus,
+              onCheckStatus: _checkStatus,
+            ),
+          const SizedBox(height: 20),
+          Text(
+            'Item Pesanan',
+            style: Theme.of(context)
+                .textTheme
+                .titleMedium
+                ?.copyWith(fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 10),
+          ...order.items.map(
+            (item) => Card(
+              margin: const EdgeInsets.only(bottom: 10),
+              child: ListTile(
+                title: Text(item.productName),
+                subtitle:
+                    Text('${item.quantity} x ${formatRupiah(item.price)}'),
+                trailing: Text(
+                  formatRupiah(item.subtotal),
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+              ),
+            ),
+          ),
+          const SizedBox(height: 18),
+          OutlinedButton(
+            onPressed: () => Navigator.pushNamed(context, AppRouter.myOrders),
+            child: const Text('Lihat Pesanan Saya'),
+          ),
+          const SizedBox(height: 10),
+          ElevatedButton(
+            onPressed: () => Navigator.pushNamedAndRemoveUntil(
+              context,
+              AppRouter.dashboard,
+              (route) => false,
+            ),
+            child: const Text('Kembali ke Dashboard'),
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _paymentLabel(String method) {
+    return switch (method) {
+      'gopay' => 'GoPay',
+      'bank_transfer' => 'Transfer Bank',
+      'virtual_account' => 'Virtual Account',
+      _ => method,
+    };
+  }
+}
+
+class _TransferSection extends StatelessWidget {
+  final OrderModel order;
+  final bool isVirtualAccount;
+  final PaymentCheckStatus payStatus;
+  final VoidCallback onCheckStatus;
+
+  const _TransferSection({
+    required this.order,
+    required this.isVirtualAccount,
+    required this.payStatus,
+    required this.onCheckStatus,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final reference =
+        order.paymentReference.isEmpty ? '-' : order.paymentReference;
+    return _InfoCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            isVirtualAccount
+                ? 'Nomor Virtual Account'
+                : 'Kode Referensi Transfer',
+            style: const TextStyle(fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 10),
+          SelectableText(
+            reference,
+            style: const TextStyle(
+                fontSize: 20, fontWeight: FontWeight.bold, letterSpacing: 1.1),
+          ),
+          const SizedBox(height: 10),
+          Text(
+            isVirtualAccount
+                ? 'Gunakan nomor di atas saat membayar melalui ATM atau mobile banking.'
+                : 'Sertakan kode referensi ini saat melakukan transfer bank.',
+            style: TextStyle(color: Colors.grey.shade700),
+          ),
+          const SizedBox(height: 16),
+          _CheckStatusButton(
+            payStatus: payStatus,
+            onPressed: onCheckStatus,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _GopaySection extends StatelessWidget {
+  final OrderModel order;
+  final PaymentCheckStatus payStatus;
+  final bool gopayLaunched;
+  final VoidCallback onOpenGopay;
+  final VoidCallback onCheckStatus;
+
+  const _GopaySection({
+    required this.order,
+    required this.payStatus,
+    required this.gopayLaunched,
+    required this.onOpenGopay,
+    required this.onCheckStatus,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return _InfoCard(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Text(
+            'Instruksi GoPay',
+            style: TextStyle(fontWeight: FontWeight.bold),
+          ),
+          const SizedBox(height: 10),
+          const Text('1. Buka aplikasi GoPay dan login dengan akun kamu.'),
+          Text(
+              '2. Selesaikan pembayaran sebesar ${formatRupiah(order.totalAmount)}.'),
+          const Text('3. Kembali ke aplikasi lalu cek status pembayaran.'),
+          const SizedBox(height: 16),
+          ElevatedButton.icon(
+            onPressed: onOpenGopay,
+            icon: const Icon(Icons.open_in_new),
+            label: Text(gopayLaunched ? 'Buka Kembali GoPay' : 'Buka GoPay'),
+          ),
+          const SizedBox(height: 10),
+          _CheckStatusButton(
+            payStatus: payStatus,
+            onPressed: onCheckStatus,
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _InfoCard extends StatelessWidget {
+  final Widget child;
+
+  const _InfoCard({required this.child});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.all(16),
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.surface,
+        borderRadius: BorderRadius.circular(18),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withAlpha(10),
+            blurRadius: 10,
+            offset: const Offset(0, 3),
+          ),
+        ],
+      ),
+      child: child,
+    );
+  }
+}
+
+class _InfoRow extends StatelessWidget {
+  final String label;
+  final String value;
+
+  const _InfoRow({
+    required this.label,
+    required this.value,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 110,
+            child: Text(
+              label,
+              style: TextStyle(color: Colors.grey.shade600),
+            ),
+          ),
+          const Text(': '),
+          Expanded(
+            child: Text(
+              value,
+              style: const TextStyle(fontWeight: FontWeight.w600),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _CheckStatusButton extends StatelessWidget {
+  final PaymentCheckStatus payStatus;
+  final VoidCallback onPressed;
+
+  const _CheckStatusButton({
+    required this.payStatus,
+    required this.onPressed,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final checking = payStatus == PaymentCheckStatus.checking;
+    return SizedBox(
+      width: double.infinity,
+      child: OutlinedButton.icon(
+        onPressed: checking ? null : onPressed,
+        icon: checking
+            ? const SizedBox(
+                width: 18,
+                height: 18,
+                child: CircularProgressIndicator(strokeWidth: 2),
+              )
+            : const Icon(Icons.refresh_rounded),
+        label: Text(checking ? 'Memeriksa Status...' : 'Cek Status Pembayaran'),
+      ),
+    );
+  }
+}
