@@ -12,7 +12,7 @@ class ApiConstants {
     final host = !kIsWeb && defaultTargetPlatform == TargetPlatform.android
         ? '10.0.2.2'
         : '127.0.0.1';
-    return 'http://$host:8081/v1';
+    return 'http://$host:8082/v1';
   }
 
   static const String verifyToken = '/auth/verify-token';
