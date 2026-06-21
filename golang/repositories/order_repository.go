@@ -46,3 +46,10 @@ func (r *OrderRepository) FindByIDAndUser(orderID, userID uint) (*models.Order, 
 		First(&order)
 	return &order, result.Error
 }
+
+func (r *OrderRepository) UpdatePaymentResult(order *models.Order, status, transactionID string) error {
+	return config.DB.Model(order).Updates(map[string]interface{}{
+		"status":                 status,
+		"payment_transaction_id": transactionID,
+	}).Error
+}

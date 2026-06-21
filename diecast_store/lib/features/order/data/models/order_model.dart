@@ -30,6 +30,7 @@ class OrderModel {
   final String notes;
   final String paymentMethod;
   final String paymentReference;
+  final String paymentTransactionId;
   final List<OrderItemModel> items;
   final String createdAt;
 
@@ -41,6 +42,7 @@ class OrderModel {
     required this.notes,
     required this.paymentMethod,
     required this.paymentReference,
+    required this.paymentTransactionId,
     required this.items,
     required this.createdAt,
   });
@@ -53,6 +55,7 @@ class OrderModel {
         notes: json['notes'] as String? ?? '',
         paymentMethod: json['payment_method'] as String? ?? '',
         paymentReference: json['payment_reference'] as String? ?? '',
+        paymentTransactionId: json['payment_transaction_id'] as String? ?? '',
         items: (json['items'] as List<dynamic>? ?? [])
             .map((e) => OrderItemModel.fromJson(e as Map<String, dynamic>))
             .toList(),

@@ -120,6 +120,33 @@ func (s *OrderService) GetOrderDetail(userID, orderID uint) (*models.Order, erro
 	return s.orderRepo.FindByIDAndUser(orderID, userID)
 }
 
+func (s *OrderService) ConfirmPayment(userID, orderID uint, req *models.PaymentCallbackRequest) (*models.Order, error) {
+	order, err := s.orderRepo.FindByIDAndUser(orderID, userID)
+	if err != nil {
+		return nil, err
+	}
+
+	if order.PaymentMethod != "global_institute_pay" {
+		return nil, errors.New("metode pembayaran order bukan Dompet Kampus")
+	}
+	if req.Status != "success" {
+		return nil, errors.New("status pembayaran belum berhasil")
+	}
+
+	expectedInvoice := fmt.Sprintf("INV-%d", order.ID)
+	if req.Reference != "" && req.Reference != order.PaymentReference && req.Reference != expectedInvoice {
+		return nil, errors.New("referensi pembayaran tidak cocok")
+	}
+
+	if order.Status != "paid" {
+		if err := s.orderRepo.UpdatePaymentResult(order, "paid", req.TransactionID); err != nil {
+			return nil, err
+		}
+	}
+
+	return s.orderRepo.FindByIDAndUser(orderID, userID)
+}
+
 func generatePaymentReference(paymentMethod string) string {
 	prefix := "PAY"
 	switch paymentMethod {

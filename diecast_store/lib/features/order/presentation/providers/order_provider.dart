@@ -117,6 +117,38 @@ class OrderProvider extends ChangeNotifier {
     }
   }
 
+  Future<OrderModel?> confirmPayment({
+    required int orderId,
+    required String status,
+    String? reference,
+    String? transactionId,
+  }) async {
+    try {
+      final order = await _repository.confirmPayment(
+        orderId: orderId,
+        status: status,
+        reference: reference,
+        transactionId: transactionId,
+      );
+
+      _lastOrder = order;
+      final index = _orders.indexWhere((item) => item.id == order.id);
+      if (index >= 0) {
+        _orders[index] = order;
+      }
+      notifyListeners();
+      return order;
+    } on DioException catch (e) {
+      _error = _readMessage(e) ?? 'Gagal mengonfirmasi pembayaran';
+      notifyListeners();
+      return null;
+    } catch (_) {
+      _error = 'Gagal mengonfirmasi pembayaran';
+      notifyListeners();
+      return null;
+    }
+  }
+
   void resetCheckoutState() {
     _checkoutStatus = OrderStatus.initial;
     _error = null;

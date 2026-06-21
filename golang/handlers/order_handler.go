@@ -91,3 +91,35 @@ func (h *OrderHandler) GetOrderDetail(c *gin.Context) {
 
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": order})
 }
+
+func (h *OrderHandler) ConfirmPayment(c *gin.Context) {
+	userID, err := getUserIDFromContext(c)
+	if err != nil {
+		c.JSON(http.StatusUnauthorized, gin.H{"success": false, "message": err.Error()})
+		return
+	}
+
+	orderID, err := strconv.ParseUint(c.Param("id"), 10, 64)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": "id order tidak valid"})
+		return
+	}
+
+	var req models.PaymentCallbackRequest
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": err.Error()})
+		return
+	}
+
+	order, err := h.orderService.ConfirmPayment(userID, uint(orderID), &req)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"success": true,
+		"message": "pembayaran berhasil dikonfirmasi",
+		"data":    order,
+	})
+}

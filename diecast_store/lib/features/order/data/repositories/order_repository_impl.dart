@@ -56,4 +56,23 @@ class OrderRepositoryImpl implements OrderRepository {
     final data = response.data['data'] as Map<String, dynamic>;
     return OrderModel.fromJson(data);
   }
+
+  @override
+  Future<OrderModel> confirmPayment({
+    required int orderId,
+    required String status,
+    String? reference,
+    String? transactionId,
+  }) async {
+    final response = await DioClient.instance.post(
+      '${ApiConstants.orders}/$orderId/payment-confirm',
+      data: {
+        'status': status,
+        'reference': reference ?? '',
+        'transaction_id': transactionId ?? '',
+      },
+    );
+    final data = response.data['data'] as Map<String, dynamic>;
+    return OrderModel.fromJson(data);
+  }
 }

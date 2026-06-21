@@ -25,9 +25,10 @@ class _OrderSuccessPageState extends State<OrderSuccessPage>
   PaymentCheckStatus _payStatus = PaymentCheckStatus.idle;
   bool _payLaunched = false;
   StreamSubscription<PaymentCallbackData>? _callbackSub;
+  OrderModel? _confirmedOrder;
 
   bool get _isGlobalInstitutePay =>
-      widget.order.paymentMethod == 'global_institute_pay';
+      (_confirmedOrder ?? widget.order).paymentMethod == 'global_institute_pay';
 
   @override
   void initState() {
@@ -73,14 +74,18 @@ class _OrderSuccessPageState extends State<OrderSuccessPage>
 
   Future<void> _checkStatus() async {
     setState(() => _payStatus = PaymentCheckStatus.checking);
+    final order = _confirmedOrder ?? widget.order;
     final latest =
-        await context.read<OrderProvider>().fetchOrderDetail(widget.order.id);
+        await context.read<OrderProvider>().fetchOrderDetail(order.id);
     if (!mounted) {
       return;
     }
 
     if (latest != null && latest.status != 'pending') {
-      setState(() => _payStatus = PaymentCheckStatus.success);
+      setState(() {
+        _confirmedOrder = latest;
+        _payStatus = PaymentCheckStatus.success;
+      });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
             content: Text('Status pembayaran: ${_statusLabel(latest.status)}')),
@@ -127,21 +132,35 @@ class _OrderSuccessPageState extends State<OrderSuccessPage>
     );
   }
 
-  void _handlePaymentCallback(PaymentCallbackData data) {
+  Future<void> _handlePaymentCallback(PaymentCallbackData data) async {
     if (!_isGlobalInstitutePay || !mounted) {
       return;
     }
 
+    final order = _confirmedOrder ?? widget.order;
     final reference = data.reference;
     if (reference != null &&
         reference.isNotEmpty &&
-        reference != widget.order.paymentReference &&
-        reference != 'INV-${widget.order.id}') {
+        reference != order.paymentReference &&
+        reference != 'INV-${order.id}') {
       return;
     }
 
     if (data.isSuccess) {
-      setState(() => _payStatus = PaymentCheckStatus.success);
+      final confirmed = await context.read<OrderProvider>().confirmPayment(
+            orderId: order.id,
+            status: data.status,
+            reference: data.reference,
+            transactionId: data.transactionId,
+          );
+      if (!mounted) {
+        return;
+      }
+
+      setState(() {
+        _confirmedOrder = confirmed ?? order;
+        _payStatus = PaymentCheckStatus.success;
+      });
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(
@@ -151,7 +170,6 @@ class _OrderSuccessPageState extends State<OrderSuccessPage>
           ),
         ),
       );
-      _checkStatus();
       return;
     }
 
@@ -168,6 +186,7 @@ class _OrderSuccessPageState extends State<OrderSuccessPage>
   String _statusLabel(String status) {
     return switch (status) {
       'pending' => 'Menunggu Pembayaran',
+      'paid' => 'Pembayaran Berhasil',
       'processing' => 'Sedang Diproses',
       'shipped' => 'Dikirim',
       'delivered' => 'Diterima',
@@ -178,7 +197,7 @@ class _OrderSuccessPageState extends State<OrderSuccessPage>
 
   @override
   Widget build(BuildContext context) {
-    final order = widget.order;
+    final order = _confirmedOrder ?? widget.order;
     final isGlobalInstitutePay = order.paymentMethod == 'global_institute_pay';
     final isVa = order.paymentMethod == 'virtual_account';
 
@@ -224,6 +243,11 @@ class _OrderSuccessPageState extends State<OrderSuccessPage>
                 _InfoRow(label: 'Alamat', value: order.shippingAddress),
                 if (order.notes.isNotEmpty)
                   _InfoRow(label: 'Catatan', value: order.notes),
+                if (order.paymentTransactionId.isNotEmpty)
+                  _InfoRow(
+                    label: 'Transaksi',
+                    value: order.paymentTransactionId,
+                  ),
               ],
             ),
           ),

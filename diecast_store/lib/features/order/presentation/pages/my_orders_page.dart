@@ -47,6 +47,7 @@ class _MyOrdersPageState extends State<MyOrdersPage> {
   String _statusLabel(String status) {
     return switch (status) {
       'pending' => 'Menunggu Pembayaran',
+      'paid' => 'Pembayaran Berhasil',
       'processing' => 'Sedang Diproses',
       'shipped' => 'Dikirim',
       'delivered' => 'Diterima',
@@ -58,6 +59,7 @@ class _MyOrdersPageState extends State<MyOrdersPage> {
   Color _statusColor(String status) {
     return switch (status) {
       'pending' => Colors.orange,
+      'paid' => Colors.green,
       'processing' => Colors.blue,
       'shipped' => Colors.purple,
       'delivered' => Colors.green,

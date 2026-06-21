@@ -12,4 +12,10 @@ abstract class OrderRepository {
   Future<void> sendCheckoutOtp();
   Future<List<OrderModel>> getMyOrders({int page, int limit});
   Future<OrderModel> getOrderDetail(int orderId);
+  Future<OrderModel> confirmPayment({
+    required int orderId,
+    required String status,
+    String? reference,
+    String? transactionId,
+  });
 }

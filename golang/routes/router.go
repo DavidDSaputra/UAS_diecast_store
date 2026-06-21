@@ -75,6 +75,7 @@ func SetupRouter() *gin.Engine {
 				orders.POST("/checkout", orderHandler.Checkout)
 				orders.GET("", orderHandler.GetMyOrders)
 				orders.GET("/:id", orderHandler.GetOrderDetail)
+				orders.POST("/:id/payment-confirm", orderHandler.ConfirmPayment)
 			}
 		}
 	}

@@ -11,6 +11,7 @@ type Order struct {
 	Notes            string      `gorm:"type:text" json:"notes"`
 	PaymentMethod    string      `gorm:"size:50;not null" json:"payment_method"`
 	PaymentReference string      `gorm:"size:100" json:"payment_reference"`
+	PaymentTxnID     string      `gorm:"size:100" json:"payment_transaction_id"`
 	Items            []OrderItem `gorm:"foreignKey:OrderID" json:"items"`
 }
 
@@ -30,4 +31,10 @@ type CheckoutRequest struct {
 	PaymentMethod   string `json:"payment_method" binding:"required"`
 	OTPCode         string `json:"otp_code" binding:"required,len=6"`
 	OTPType         string `json:"otp_type" binding:"required"`
+}
+
+type PaymentCallbackRequest struct {
+	Status        string `json:"status" binding:"required"`
+	Reference     string `json:"reference"`
+	TransactionID string `json:"transaction_id"`
 }
