@@ -22,9 +22,9 @@ class _CheckoutPageState extends State<CheckoutPage> {
 
   static const List<_PaymentOption> _paymentOptions = [
     _PaymentOption(
-      value: 'gopay',
-      label: 'GoPay',
-      subtitle: 'Bayar instan dengan GoPay',
+      value: 'global_institute_pay',
+      label: 'Global Institute Pay',
+      subtitle: 'Bayar dengan Dompet Kampus',
       icon: Icons.account_balance_wallet,
       iconColor: Color(0xFF00ADB5),
     ),

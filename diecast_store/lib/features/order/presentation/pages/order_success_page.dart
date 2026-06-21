@@ -1,7 +1,10 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../../../../core/routes/app_router.dart';
+import '../../../../core/services/global_institute_pay_service.dart';
 import '../../../../core/utils/price_formatter.dart';
 import '../../data/models/order_model.dart';
 import '../providers/order_provider.dart';
@@ -17,9 +20,56 @@ class OrderSuccessPage extends StatefulWidget {
   State<OrderSuccessPage> createState() => _OrderSuccessPageState();
 }
 
-class _OrderSuccessPageState extends State<OrderSuccessPage> {
+class _OrderSuccessPageState extends State<OrderSuccessPage>
+    with WidgetsBindingObserver {
   PaymentCheckStatus _payStatus = PaymentCheckStatus.idle;
-  bool _gopayLaunched = false;
+  bool _payLaunched = false;
+  StreamSubscription<PaymentCallbackData>? _callbackSub;
+
+  bool get _isGlobalInstitutePay =>
+      widget.order.paymentMethod == 'global_institute_pay';
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+
+    if (_isGlobalInstitutePay) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _openGlobalInstitutePay();
+        }
+      });
+    }
+
+    final pendingCallback =
+        GlobalInstitutePayService.instance.consumePendingCallback();
+    if (pendingCallback != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) {
+          _handlePaymentCallback(pendingCallback);
+        }
+      });
+    }
+
+    _callbackSub = GlobalInstitutePayService.instance.onCallback.listen(
+      _handlePaymentCallback,
+    );
+  }
+
+  @override
+  void dispose() {
+    _callbackSub?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed && _payLaunched) {
+      _checkStatus();
+    }
+  }
 
   Future<void> _checkStatus() async {
     setState(() => _payStatus = PaymentCheckStatus.checking);
@@ -38,18 +88,79 @@ class _OrderSuccessPageState extends State<OrderSuccessPage> {
       return;
     }
 
-    setState(() => _payStatus = PaymentCheckStatus.idle);
+    if (_payStatus != PaymentCheckStatus.success) {
+      setState(() => _payStatus = PaymentCheckStatus.idle);
+    }
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(content: Text('Belum ada perubahan status pembayaran')),
     );
   }
 
-  void _openGopayInfo() {
-    setState(() => _gopayLaunched = true);
+  Future<void> _openGlobalInstitutePay() async {
+    final opened = await GlobalInstitutePayService.instance.openPayment(
+      orderId: widget.order.id,
+      amount: widget.order.totalAmount,
+      description: widget.order.notes.isEmpty
+          ? 'Order #${widget.order.id}'
+          : widget.order.notes,
+      reference: widget.order.paymentReference,
+    );
+    if (!mounted) {
+      return;
+    }
+
+    if (opened) {
+      setState(() => _payLaunched = true);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+              'Selesaikan pembayaran di Dompet Kampus, lalu kembali ke aplikasi'),
+        ),
+      );
+      return;
+    }
+
     ScaffoldMessenger.of(context).showSnackBar(
       const SnackBar(
-        content: Text(
-            'Selesaikan pembayaran di aplikasi GoPay, lalu cek status kembali'),
+        content: Text('Aplikasi Dompet Kampus tidak ditemukan'),
+      ),
+    );
+  }
+
+  void _handlePaymentCallback(PaymentCallbackData data) {
+    if (!_isGlobalInstitutePay || !mounted) {
+      return;
+    }
+
+    final reference = data.reference;
+    if (reference != null &&
+        reference.isNotEmpty &&
+        reference != widget.order.paymentReference &&
+        reference != 'INV-${widget.order.id}') {
+      return;
+    }
+
+    if (data.isSuccess) {
+      setState(() => _payStatus = PaymentCheckStatus.success);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            data.transactionId == null
+                ? 'Pembayaran Dompet Kampus berhasil'
+                : 'Pembayaran berhasil: ${data.transactionId}',
+          ),
+        ),
+      );
+      _checkStatus();
+      return;
+    }
+
+    setState(() => _payStatus = PaymentCheckStatus.idle);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(data.isCancelled
+            ? 'Pembayaran dibatalkan'
+            : 'Pembayaran gagal: ${data.error ?? data.status}'),
       ),
     );
   }
@@ -68,7 +179,7 @@ class _OrderSuccessPageState extends State<OrderSuccessPage> {
   @override
   Widget build(BuildContext context) {
     final order = widget.order;
-    final isGopay = order.paymentMethod == 'gopay';
+    final isGlobalInstitutePay = order.paymentMethod == 'global_institute_pay';
     final isVa = order.paymentMethod == 'virtual_account';
 
     return Scaffold(
@@ -117,12 +228,12 @@ class _OrderSuccessPageState extends State<OrderSuccessPage> {
             ),
           ),
           const SizedBox(height: 16),
-          if (isGopay)
-            _GopaySection(
+          if (isGlobalInstitutePay)
+            _GlobalInstitutePaySection(
               order: order,
               payStatus: _payStatus,
-              gopayLaunched: _gopayLaunched,
-              onOpenGopay: _openGopayInfo,
+              payLaunched: _payLaunched,
+              onOpenApp: _openGlobalInstitutePay,
               onCheckStatus: _checkStatus,
             )
           else
@@ -176,7 +287,7 @@ class _OrderSuccessPageState extends State<OrderSuccessPage> {
 
   String _paymentLabel(String method) {
     return switch (method) {
-      'gopay' => 'GoPay',
+      'global_institute_pay' => 'Global Institute Pay',
       'bank_transfer' => 'Transfer Bank',
       'virtual_account' => 'Virtual Account',
       _ => method,
@@ -235,18 +346,18 @@ class _TransferSection extends StatelessWidget {
   }
 }
 
-class _GopaySection extends StatelessWidget {
+class _GlobalInstitutePaySection extends StatelessWidget {
   final OrderModel order;
   final PaymentCheckStatus payStatus;
-  final bool gopayLaunched;
-  final VoidCallback onOpenGopay;
+  final bool payLaunched;
+  final VoidCallback onOpenApp;
   final VoidCallback onCheckStatus;
 
-  const _GopaySection({
+  const _GlobalInstitutePaySection({
     required this.order,
     required this.payStatus,
-    required this.gopayLaunched,
-    required this.onOpenGopay,
+    required this.payLaunched,
+    required this.onOpenApp,
     required this.onCheckStatus,
   });
 
@@ -257,19 +368,21 @@ class _GopaySection extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           const Text(
-            'Instruksi GoPay',
+            'Instruksi Dompet Kampus',
             style: TextStyle(fontWeight: FontWeight.bold),
           ),
           const SizedBox(height: 10),
-          const Text('1. Buka aplikasi GoPay dan login dengan akun kamu.'),
+          const Text('1. Buka aplikasi Dompet Kampus dan login.'),
           Text(
               '2. Selesaikan pembayaran sebesar ${formatRupiah(order.totalAmount)}.'),
-          const Text('3. Kembali ke aplikasi lalu cek status pembayaran.'),
+          const Text('3. Konfirmasi dengan PIN dan OTP, lalu kembali ke sini.'),
           const SizedBox(height: 16),
           ElevatedButton.icon(
-            onPressed: onOpenGopay,
+            onPressed: onOpenApp,
             icon: const Icon(Icons.open_in_new),
-            label: Text(gopayLaunched ? 'Buka Kembali GoPay' : 'Buka GoPay'),
+            label: Text(payLaunched
+                ? 'Buka Kembali Dompet Kampus'
+                : 'Buka Dompet Kampus'),
           ),
           const SizedBox(height: 10),
           _CheckStatusButton(
