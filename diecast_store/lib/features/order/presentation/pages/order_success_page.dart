@@ -138,6 +138,10 @@ class _OrderSuccessPageState extends State<OrderSuccessPage>
     }
 
     final order = _confirmedOrder ?? widget.order;
+    if (data.orderId != null && data.orderId != order.id) {
+      return;
+    }
+
     final reference = data.reference;
     if (reference != null &&
         reference.isNotEmpty &&

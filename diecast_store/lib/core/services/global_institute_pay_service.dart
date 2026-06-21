@@ -9,12 +9,14 @@ class PaymentCallbackData {
   final String? reference;
   final String? transactionId;
   final String? error;
+  final int? orderId;
 
   const PaymentCallbackData({
     required this.status,
     this.reference,
     this.transactionId,
     this.error,
+    this.orderId,
   });
 
   bool get isSuccess => status == 'success';
@@ -27,6 +29,7 @@ class PaymentCallbackData {
       reference: uri.queryParameters['reference'],
       transactionId: uri.queryParameters['transaction_id'],
       error: uri.queryParameters['error'],
+      orderId: int.tryParse(uri.queryParameters['order_id'] ?? ''),
     );
   }
 }
@@ -110,7 +113,11 @@ class GlobalInstitutePayService {
         'description': description,
         'reference':
             reference?.isNotEmpty == true ? reference! : 'INV-$orderId',
-        'callback': '$callbackScheme://$callbackHost',
+        'callback': Uri(
+          scheme: callbackScheme,
+          host: callbackHost,
+          queryParameters: {'order_id': '$orderId'},
+        ).toString(),
       },
     );
   }
