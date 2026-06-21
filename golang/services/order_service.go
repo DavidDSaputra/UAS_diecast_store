@@ -27,7 +27,7 @@ func NewOrderService() *OrderService {
 }
 
 func (s *OrderService) Checkout(userID uint, req *models.CheckoutRequest) (*models.Order, error) {
-	if req.PaymentMethod != "gopay" && req.PaymentMethod != "bank_transfer" && req.PaymentMethod != "virtual_account" {
+	if !isValidPaymentMethod(req.PaymentMethod) {
 		return nil, errors.New("metode pembayaran tidak valid")
 	}
 
@@ -97,6 +97,15 @@ func (s *OrderService) Checkout(userID uint, req *models.CheckoutRequest) (*mode
 	return s.orderRepo.FindByIDAndUser(order.ID, userID)
 }
 
+func isValidPaymentMethod(paymentMethod string) bool {
+	switch paymentMethod {
+	case "global_institute_pay", "bank_transfer", "virtual_account":
+		return true
+	default:
+		return false
+	}
+}
+
 func (s *OrderService) GetMyOrders(userID uint, page, limit int) ([]models.Order, int64, error) {
 	if page <= 0 {
 		page = 1
@@ -114,8 +123,8 @@ func (s *OrderService) GetOrderDetail(userID, orderID uint) (*models.Order, erro
 func generatePaymentReference(paymentMethod string) string {
 	prefix := "PAY"
 	switch paymentMethod {
-	case "gopay":
-		prefix = "GOPAY"
+	case "global_institute_pay":
+		prefix = "GIP"
 	case "bank_transfer":
 		prefix = "BANK"
 	case "virtual_account":
