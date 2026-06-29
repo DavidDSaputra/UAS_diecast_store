@@ -48,7 +48,7 @@ class _RegisterPageState extends State<RegisterPage> {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(
           content: Text(auth.errorMessage ?? 'Pendaftaran gagal'),
-          backgroundColor: Colors.red,
+          backgroundColor: const Color(0xFFFE750E),
         ),
       );
     }
@@ -130,7 +130,7 @@ class _RegisterPageState extends State<RegisterPage> {
                       onTap: () => Navigator.pushReplacementNamed(context, AppRouter.login),
                       child: const Text(
                         'Masuk',
-                        style: TextStyle(color: Color(0xFFB71C1C), fontWeight: FontWeight.bold),
+                        style: TextStyle(color: Color(0xFFFE750E), fontWeight: FontWeight.bold),
                       ),
                     ),
                   ]),
