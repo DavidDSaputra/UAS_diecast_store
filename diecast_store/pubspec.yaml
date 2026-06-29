@@ -20,11 +20,25 @@ dependencies:
   equatable: ^2.0.5
   app_links: ^6.3.2
   url_launcher: ^6.3.1
+  shared_preferences: ^2.1.5
 
 dev_dependencies:
   flutter_test:
     sdk: flutter
   flutter_lints: ^2.0.0
+  flutter_launcher_icons: ^0.14.3
+
+flutter_launcher_icons:
+  android: true
+  ios: true
+  image_path: "assets/icon_launcher.png"
+  min_sdk_android: 21
+  adaptive_icon_background: "#1d1d1d"
+  adaptive_icon_foreground: "assets/icon_launcher.png"
+  web:
+    generate: false
 
 flutter:
   uses-material-design: true
+  assets:
+    - assets/
