@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
@@ -7,6 +9,13 @@ import '../../../auth/presentation/providers/auth_provider.dart';
 import '../../../cart/presentation/providers/cart_provider.dart';
 import '../../data/models/product_model.dart';
 import '../providers/product_provider.dart';
+
+// Jumlah banner sesuai file di assets/ (1.png, 2.png, 3.png, 4.png)
+const _kBannerCount = 4;
+// Rasio asli gambar (1200 × 270 px)
+const _kBannerRatio = 1200 / 270;
+
+// ─── Dashboard page ───────────────────────────────────────────────────────────
 
 class DashboardPage extends StatefulWidget {
   const DashboardPage({super.key});
@@ -18,6 +27,15 @@ class DashboardPage extends StatefulWidget {
 class _DashboardPageState extends State<DashboardPage> {
   final TextEditingController _searchCtrl = TextEditingController();
   String _selectedCategory = 'All';
+  int _navIndex = 0;
+
+  static const _categories = [
+    'All',
+    'Hot Wheels',
+    'Mini GT',
+    'Premium',
+    'Classic',
+  ];
 
   @override
   void initState() {
@@ -28,22 +46,22 @@ class _DashboardPageState extends State<DashboardPage> {
     });
   }
 
-  List<ProductModel> _filteredProducts(List<ProductModel> products) {
-    final query = _searchCtrl.text.toLowerCase();
-    return products.where((p) {
-      final matchCategory = _selectedCategory == 'All' ||
-          p.category.toLowerCase() == _selectedCategory.toLowerCase();
-      final matchSearch = query.isEmpty ||
-          p.name.toLowerCase().contains(query) ||
-          p.category.toLowerCase().contains(query);
-      return matchCategory && matchSearch;
-    }).toList();
-  }
-
   @override
   void dispose() {
     _searchCtrl.dispose();
     super.dispose();
+  }
+
+  List<ProductModel> _filteredProducts(List<ProductModel> products) {
+    final query = _searchCtrl.text.toLowerCase();
+    return products.where((p) {
+      final matchCat = _selectedCategory == 'All' ||
+          p.category.toLowerCase() == _selectedCategory.toLowerCase();
+      final matchSearch = query.isEmpty ||
+          p.name.toLowerCase().contains(query) ||
+          p.category.toLowerCase().contains(query);
+      return matchCat && matchSearch;
+    }).toList();
   }
 
   @override
@@ -51,67 +69,59 @@ class _DashboardPageState extends State<DashboardPage> {
     final auth = context.watch<AuthProvider>();
     final product = context.watch<ProductProvider>();
     final cart = context.watch<CartProvider>();
+    final theme = Theme.of(context);
+    final colorScheme = theme.colorScheme;
     final filtered = _filteredProducts(product.products);
-    final screenWidth = MediaQuery.sizeOf(context).width;
-    final horizontalPadding = screenWidth < 360 ? 12.0 : 16.0;
-    final gridCrossAxisCount = screenWidth >= 900
-        ? 4
-        : screenWidth >= 640
-            ? 3
-            : 2;
-    final gridAspectRatio = screenWidth < 360 ? 0.88 : 0.82;
+    final sw = MediaQuery.sizeOf(context).width;
+    final crossAxisCount = sw >= 900 ? 4 : sw >= 640 ? 3 : 2;
 
     return Scaffold(
+      backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
+        backgroundColor: theme.appBarTheme.backgroundColor ?? colorScheme.primary,
+        elevation: theme.appBarTheme.elevation,
+        scrolledUnderElevation: theme.appBarTheme.scrolledUnderElevation,
         title: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            const Text('Dashboard', style: TextStyle(fontSize: 18)),
+            Text(
+              'Diecast Store',
+              style: TextStyle(
+                color: theme.appBarTheme.foregroundColor ?? theme.iconTheme.color ?? colorScheme.onPrimary,
+                fontSize: 18,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.2,
+              ),
+            ),
             Text(
               'Halo, ${auth.firebaseUser?.displayName ?? 'Collector'}!',
-              style:
-                  const TextStyle(fontSize: 13, fontWeight: FontWeight.normal),
+              style: TextStyle(
+                color: theme.appBarTheme.foregroundColor?.withOpacity(0.85) ?? theme.textTheme.bodySmall?.color?.withOpacity(0.85) ?? colorScheme.onPrimary.withOpacity(0.85),
+                fontSize: 12,
+                fontWeight: FontWeight.w400,
+              ),
             ),
           ],
         ),
         actions: [
           IconButton(
-            icon: const Icon(Icons.receipt_long_outlined),
-            onPressed: () => Navigator.pushNamed(context, AppRouter.myOrders),
+            icon: Icon(Icons.dark_mode_outlined,
+                color: theme.appBarTheme.foregroundColor ?? Colors.white,
+                size: 22),
+            tooltip: 'Mode Gelap',
+            onPressed: () =>
+                Navigator.pushNamed(context, AppRouter.settings),
           ),
           IconButton(
-            icon: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                const Icon(Icons.shopping_bag_outlined),
-                if (cart.itemCount > 0)
-                  Positioned(
-                    right: -2,
-                    top: -2,
-                    child: Container(
-                      width: 18,
-                      height: 18,
-                      decoration: const BoxDecoration(
-                        color: Colors.red,
-                        shape: BoxShape.circle,
-                      ),
-                      alignment: Alignment.center,
-                      child: Text(
-                        '${cart.itemCount}',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 10,
-                          fontWeight: FontWeight.bold,
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-            onPressed: () => Navigator.pushNamed(context, AppRouter.cart),
+            icon: Icon(Icons.receipt_long_outlined,
+                color: theme.appBarTheme.foregroundColor ?? theme.iconTheme.color ?? colorScheme.onPrimary, size: 22),
+            onPressed: () =>
+                Navigator.pushNamed(context, AppRouter.myOrders),
           ),
+          _AppBarCartButton(count: cart.itemCount),
           IconButton(
-            icon: const Icon(Icons.logout),
+            icon: Icon(Icons.logout_rounded,
+                color: theme.appBarTheme.foregroundColor ?? theme.iconTheme.color ?? colorScheme.onPrimary, size: 22),
             onPressed: () async {
               final navigator = Navigator.of(context);
               await auth.logout();
@@ -121,255 +131,423 @@ class _DashboardPageState extends State<DashboardPage> {
           ),
         ],
       ),
-      body: Padding(
-        padding: EdgeInsets.all(horizontalPadding),
-        child: Column(
-          children: [
-            TextField(
-              controller: _searchCtrl,
-              decoration: InputDecoration(
-                hintText: 'Cari diecast, kategori, atau merek',
-                prefixIcon: const Icon(Icons.search),
-                border:
-                    OutlineInputBorder(borderRadius: BorderRadius.circular(12)),
-              ),
-              onChanged: (_) => setState(() {}),
-            ),
-            const SizedBox(height: 12),
-            SizedBox(
-              height: 40,
-              child: ListView(
-                scrollDirection: Axis.horizontal,
-                children: ['All', 'Hot Wheels', 'Mini GT', 'Premium', 'Classic']
-                    .map((category) => GestureDetector(
-                          onTap: () =>
-                              setState(() => _selectedCategory = category),
-                          child: Container(
-                            margin: const EdgeInsets.only(right: 10),
-                            padding: const EdgeInsets.symmetric(
-                                horizontal: 16, vertical: 10),
-                            decoration: BoxDecoration(
-                              color: _selectedCategory == category
-                                  ? Colors.red.shade100
-                                  : Colors.grey.shade200,
-                              borderRadius: BorderRadius.circular(20),
-                            ),
-                            child: Text(category,
-                                style: TextStyle(
-                                    color: _selectedCategory == category
-                                        ? Colors.red.shade800
-                                        : Colors.black87)),
-                          ),
-                        ))
-                    .toList(),
-              ),
-            ),
-            const SizedBox(height: 16),
-            Expanded(
-              child: switch (product.status) {
-                ProductStatus.loading || ProductStatus.initial => const Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        CircularProgressIndicator(),
-                        SizedBox(height: 16),
-                        Text('Memuat produk...'),
-                      ],
-                    ),
-                  ),
-                ProductStatus.error => Center(
-                    child: Column(
-                      mainAxisAlignment: MainAxisAlignment.center,
-                      children: [
-                        const Icon(Icons.error_outline,
-                            size: 64, color: Colors.red),
-                        const SizedBox(height: 16),
-                        Text(product.error ?? 'Terjadi kesalahan'),
-                        const SizedBox(height: 16),
-                        ElevatedButton.icon(
-                          icon: const Icon(Icons.refresh),
-                          label: const Text('Coba Lagi'),
-                          onPressed: () => product.fetchProducts(),
-                        ),
-                      ],
-                    ),
-                  ),
-                ProductStatus.loaded => RefreshIndicator(
-                    onRefresh: () => product.fetchProducts(),
-                    child: GridView.builder(
-                      itemCount: filtered.length,
-                      gridDelegate: SliverGridDelegateWithFixedCrossAxisCount(
-                        crossAxisCount: gridCrossAxisCount,
-                        childAspectRatio: gridAspectRatio,
-                        crossAxisSpacing: 12,
-                        mainAxisSpacing: 12,
+      body: RefreshIndicator(
+        color: colorScheme.primary,
+        onRefresh: () => context.read<ProductProvider>().fetchProducts(),
+        child: CustomScrollView(
+          slivers: [
+            // ── Search bar (menyatu dengan AppBar gelap) ──
+            SliverToBoxAdapter(
+              child: Container(
+                color: theme.appBarTheme.backgroundColor ?? colorScheme.primary,
+                padding:
+                    const EdgeInsets.fromLTRB(16, 4, 16, 20),
+                child: Container(
+                  decoration: BoxDecoration(
+                    color: theme.cardColor,
+                    borderRadius: BorderRadius.circular(14),
+                    boxShadow: [
+                      BoxShadow(
+                        color: theme.shadowColor.withAlpha(20),
+                        blurRadius: 16,
+                        offset: const Offset(0, 6),
                       ),
-                      itemBuilder: (context, index) {
-                        final p = filtered[index];
-                        return GestureDetector(
-                          onTap: () => _showProductDetail(context, p),
-                          child: Card(
-                            elevation: 2,
-                            shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(12)),
-                            child: LayoutBuilder(
-                              builder: (context, constraints) {
-                                final imageHeight =
-                                    constraints.maxHeight * 0.52;
-                                final cardPadding =
-                                    constraints.maxWidth < 150 ? 8.0 : 10.0;
-                                final titleFont =
-                                    constraints.maxWidth < 150 ? 13.0 : 14.0;
-                                final priceFont =
-                                    constraints.maxWidth < 150 ? 12.0 : 13.0;
+                    ],
+                  ),
+                  child: TextField(
+                    controller: _searchCtrl,
+                    style: const TextStyle(fontSize: 14),
+                    decoration: InputDecoration(
+                      hintText:
+                          'Cari diecast, kategori, atau merek',
+                      hintStyle: TextStyle(
+                          color: theme.hintColor,
+                          fontSize: 14),
+                      prefixIcon: Icon(Icons.search_rounded,
+                          color: theme.hintColor,
+                          size: 22),
+                      border: InputBorder.none,
+                      enabledBorder: InputBorder.none,
+                      focusedBorder: InputBorder.none,
+                      contentPadding:
+                          const EdgeInsets.symmetric(
+                              vertical: 14),
+                    ),
+                    onChanged: (_) => setState(() {}),
+                  ),
+                ),
+              ),
+            ),
 
-                                return Column(
-                                  crossAxisAlignment: CrossAxisAlignment.start,
-                                  children: [
-                                    ClipRRect(
-                                      borderRadius: const BorderRadius.vertical(
-                                          top: Radius.circular(12)),
-                                      child: p.imageUrl.isNotEmpty
-                                          ? Image.network(
-                                              p.imageUrl,
-                                              height: imageHeight,
-                                              width: double.infinity,
-                                              fit: BoxFit.cover,
-                                              errorBuilder: (_, __, ___) =>
-                                                  Container(
-                                                height: imageHeight,
-                                                color: Colors.grey.shade200,
-                                                child: const Icon(
-                                                    Icons.image_not_supported,
-                                                    size: 36),
-                                              ),
-                                            )
-                                          : Container(
-                                              height: imageHeight,
-                                              color: Colors.grey.shade200,
-                                              child: const Center(
-                                                child: Icon(
-                                                  Icons.image_not_supported,
-                                                  size: 36,
-                                                ),
-                                              ),
-                                            ),
-                                    ),
-                                    Expanded(
-                                      child: Padding(
-                                        padding: EdgeInsets.all(cardPadding),
-                                        child: Column(
-                                          crossAxisAlignment:
-                                              CrossAxisAlignment.start,
-                                          children: [
-                                            Text(
-                                              p.name,
-                                              style: TextStyle(
-                                                fontWeight: FontWeight.bold,
-                                                fontSize: titleFont,
-                                                height: 1.15,
-                                              ),
-                                              maxLines: 2,
-                                              overflow: TextOverflow.ellipsis,
-                                            ),
-                                            const Spacer(),
-                                            Text(
-                                              formatRupiah(p.price),
-                                              style: TextStyle(
-                                                color: const Color(0xFFB71C1C),
-                                                fontWeight: FontWeight.w600,
-                                                fontSize: priceFont,
-                                              ),
-                                            ),
-                                            const SizedBox(height: 4),
-                                            Container(
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                horizontal: 8,
-                                                vertical: 2,
-                                              ),
-                                              decoration: BoxDecoration(
-                                                color: Colors.red.shade50,
-                                                borderRadius:
-                                                    BorderRadius.circular(20),
-                                              ),
-                                              child: Text(
-                                                p.category,
-                                                maxLines: 1,
-                                                overflow: TextOverflow.ellipsis,
-                                                style: const TextStyle(
-                                                  fontSize: 11,
-                                                  color: Color(0xFFB71C1C),
-                                                ),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                );
-                              },
-                            ),
-                          ),
-                        );
-                      },
+            // ── Banner carousel ──
+            const SliverToBoxAdapter(child: _BannerCarousel()),
+
+            // ── Category chips ──
+            SliverToBoxAdapter(
+              child: Container(
+                color: theme.colorScheme.surface,
+                padding:
+                    const EdgeInsets.symmetric(vertical: 12),
+                child: SizedBox(
+                  height: 36,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    padding: const EdgeInsets.symmetric(
+                        horizontal: 16),
+                    separatorBuilder: (_, __) =>
+                        const SizedBox(width: 8),
+                    itemCount: _categories.length,
+                    itemBuilder: (context, i) => _CategoryChip(
+                      label: _categories[i],
+                      selected:
+                          _selectedCategory == _categories[i],
+                      onTap: () => setState(
+                          () => _selectedCategory =
+                              _categories[i]),
                     ),
                   ),
-              },
+                ),
+              ),
             ),
+            SliverToBoxAdapter(
+              child: Container(
+                  height: 1, color: theme.dividerColor),
+            ),
+
+            // ── Section title ──
+            SliverToBoxAdapter(
+              child: Padding(
+                padding:
+                    const EdgeInsets.fromLTRB(16, 16, 16, 8),
+                child: Row(
+                  children: [
+                    Text(
+                      'Semua Produk',
+                      style: TextStyle(
+                        fontSize: 15,
+                        fontWeight: FontWeight.w700,
+                        color: theme.textTheme.bodyLarge?.color,
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                        child: Divider(
+                            color: theme.dividerColor,
+                            thickness: 1)),
+                  ],
+                ),
+              ),
+            ),
+
+            // ── Product grid / states ──
+            if (product.status == ProductStatus.loading ||
+                product.status == ProductStatus.initial)
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: Center(
+                  child: CircularProgressIndicator(
+                      color: theme.colorScheme.primary),
+                ),
+              )
+            else if (product.status == ProductStatus.error)
+              SliverFillRemaining(
+                hasScrollBody: false,
+                child: _ErrorView(
+                  message: product.error ?? 'Terjadi kesalahan',
+                  onRetry: product.fetchProducts,
+                ),
+              )
+            else if (filtered.isEmpty)
+              const SliverFillRemaining(
+                hasScrollBody: false,
+                child: _EmptyProductView(),
+              )
+            else
+              SliverPadding(
+                padding: const EdgeInsets.fromLTRB(
+                    16, 0, 16, 24),
+                sliver: SliverGrid.builder(
+                  gridDelegate:
+                      SliverGridDelegateWithFixedCrossAxisCount(
+                    crossAxisCount: crossAxisCount,
+                    childAspectRatio: 0.76,
+                    crossAxisSpacing: 14,
+                    mainAxisSpacing: 14,
+                  ),
+                  itemCount: filtered.length,
+                  itemBuilder: (context, index) => _ProductCard(
+                    product: filtered[index],
+                    onTap: () => _showProductDetail(
+                        context, filtered[index]),
+                  ),
+                ),
+              ),
           ],
         ),
       ),
-      bottomNavigationBar: _DashboardBottomBar(cartCount: cart.itemCount),
+      bottomNavigationBar: NavigationBar(
+        selectedIndex: _navIndex,
+        backgroundColor: theme.colorScheme.surface,
+        indicatorColor: colorScheme.secondaryContainer,
+        onDestinationSelected: (index) {
+          if (index == 1) {
+            Navigator.pushNamed(context, AppRouter.cart);
+          } else if (index == 2) {
+            Navigator.pushNamed(context, AppRouter.myOrders);
+          } else {
+            setState(() => _navIndex = 0);
+          }
+        },
+        destinations: [
+          NavigationDestination(
+            icon: Icon(Icons.home_outlined,
+                color: theme.iconTheme.color),
+            selectedIcon: Icon(Icons.home_rounded,
+                color: colorScheme.primary),
+            label: 'Beranda',
+          ),
+          NavigationDestination(
+            icon: Badge(
+              isLabelVisible: cart.itemCount > 0,
+              label: Text('${cart.itemCount}'),
+              child: const Icon(Icons.shopping_bag_outlined),
+            ),
+            selectedIcon: Badge(
+              isLabelVisible: cart.itemCount > 0,
+              label: Text('${cart.itemCount}'),
+              child: Icon(Icons.shopping_bag_rounded,
+                  color: colorScheme.primary),
+            ),
+            label: 'Keranjang',
+          ),
+          NavigationDestination(
+            icon: Icon(Icons.receipt_long_outlined,
+                color: theme.iconTheme.color),
+            selectedIcon: Icon(Icons.receipt_long_rounded,
+                color: colorScheme.primary),
+            label: 'Pesanan',
+          ),
+        ],
+      ),
     );
   }
 
-  void _showProductDetail(BuildContext context, ProductModel product) {
+  void _showProductDetail(
+      BuildContext context, ProductModel product) {
     showModalBottomSheet<void>(
       context: context,
       isScrollControlled: true,
-      shape: const RoundedRectangleBorder(
-        borderRadius: BorderRadius.vertical(top: Radius.circular(24)),
-      ),
+      backgroundColor: Colors.transparent,
       builder: (_) => _ProductDetailSheet(product: product),
     );
   }
 }
 
-class _DashboardBottomBar extends StatelessWidget {
-  final int cartCount;
+// ─── AppBar cart button ───────────────────────────────────────────────────────
 
-  const _DashboardBottomBar({required this.cartCount});
+class _AppBarCartButton extends StatelessWidget {
+  final int count;
+  const _AppBarCartButton({required this.count});
 
   @override
   Widget build(BuildContext context) {
-    return SizedBox(
-      height: 76,
-      child: BottomAppBar(
-        child: SafeArea(
-          top: false,
-          minimum: const EdgeInsets.only(bottom: 4),
-          child: Row(
-            mainAxisAlignment: MainAxisAlignment.spaceAround,
-            children: [
-              const _BottomBarItem(
-                icon: Icons.home_outlined,
-                label: 'Beranda',
-                selected: true,
+    final theme = Theme.of(context);
+    return IconButton(
+      onPressed: () =>
+          Navigator.pushNamed(context, AppRouter.cart),
+      icon: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Icon(Icons.shopping_bag_outlined,
+              color: theme.appBarTheme.foregroundColor ?? theme.iconTheme.color ?? theme.colorScheme.onPrimary, size: 22),
+          if (count > 0)
+            Positioned(
+              right: -5,
+              top: -5,
+              child: Container(
+                padding: const EdgeInsets.all(2),
+                decoration: BoxDecoration(
+                  color: theme.colorScheme.onPrimary,
+                  shape: BoxShape.circle,
+                  border: Border.all(
+                      color: theme.colorScheme.primary, width: 1),
+                ),
+                constraints: const BoxConstraints(
+                    minWidth: 16, minHeight: 16),
+                child: Text(
+                  '$count',
+                  style: TextStyle(
+                    color: theme.colorScheme.primary,
+                    fontSize: 9,
+                    fontWeight: FontWeight.bold,
+                    height: 1,
+                  ),
+                  textAlign: TextAlign.center,
+                ),
               ),
-              _BottomBarItem(
-                icon: Icons.shopping_bag_outlined,
-                label: 'Cart',
-                badge: cartCount,
-                onTap: () => Navigator.pushNamed(context, AppRouter.cart),
+            ),
+        ],
+      ),
+    );
+  }
+}
+
+// ─── Banner carousel ──────────────────────────────────────────────────────────
+
+class _BannerCarousel extends StatefulWidget {
+  const _BannerCarousel();
+
+  @override
+  State<_BannerCarousel> createState() => _BannerCarouselState();
+}
+
+class _BannerCarouselState extends State<_BannerCarousel> {
+  late final PageController _pageCtrl;
+  int _currentPage = 0;
+  Timer? _timer;
+
+  static const _initialPage = _kBannerCount * 500;
+
+  @override
+  void initState() {
+    super.initState();
+    _pageCtrl = PageController(initialPage: _initialPage);
+    _currentPage = _initialPage % _kBannerCount;
+    _startTimer();
+  }
+
+  void _startTimer() {
+    _timer = Timer.periodic(const Duration(seconds: 3), (_) {
+      if (!mounted || !_pageCtrl.hasClients) return;
+      _pageCtrl.nextPage(
+        duration: const Duration(milliseconds: 500),
+        curve: Curves.easeInOut,
+      );
+    });
+  }
+
+  @override
+  void dispose() {
+    _timer?.cancel();
+    _pageCtrl.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final dotIndex = _currentPage % _kBannerCount;
+    return Container(
+      color: theme.colorScheme.surface,
+      padding: const EdgeInsets.only(top: 14, bottom: 4),
+      child: Column(
+        children: [
+          // Pakai AspectRatio sesuai dimensi gambar (1200x270)
+          AspectRatio(
+            aspectRatio: _kBannerRatio,
+            child: PageView.builder(
+              controller: _pageCtrl,
+              itemCount: _kBannerCount * 1000,
+              onPageChanged: (i) =>
+                  setState(() => _currentPage = i),
+              itemBuilder: (context, index) => _BannerCard(
+                imageIndex: index % _kBannerCount + 1,
               ),
-              _BottomBarItem(
-                icon: Icons.receipt_long_outlined,
-                label: 'Pesanan',
-                onTap: () => Navigator.pushNamed(context, AppRouter.myOrders),
+            ),
+          ),
+          const SizedBox(height: 10),
+          // Dot indicator
+          Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: List.generate(
+              _kBannerCount,
+              (i) => AnimatedContainer(
+                duration: const Duration(milliseconds: 280),
+                margin: const EdgeInsets.symmetric(
+                    horizontal: 3),
+                width: dotIndex == i ? 22 : 6,
+                height: 6,
+                decoration: BoxDecoration(
+                  color: dotIndex == i
+                      ? theme.colorScheme.primary
+                      : theme.colorScheme.onSurface.withOpacity(0.16),
+                  borderRadius: BorderRadius.circular(999),
+                ),
               ),
-            ],
+            ),
+          ),
+          const SizedBox(height: 12),
+        ],
+      ),
+    );
+  }
+}
+
+// ─── Banner card ──────────────────────────────────────────────────────────────
+
+class _BannerCard extends StatelessWidget {
+  final int imageIndex; // 1..4
+  const _BannerCard({required this.imageIndex});
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(16),
+        child: Image.asset(
+          'assets/$imageIndex.png',
+          fit: BoxFit.cover,
+          width: double.infinity,
+        ),
+      ),
+    );
+  }
+}
+
+// ─── Category chip ────────────────────────────────────────────────────────────
+
+class _CategoryChip extends StatelessWidget {
+  final String label;
+  final bool selected;
+  final VoidCallback onTap;
+
+  const _CategoryChip({
+    required this.label,
+    required this.selected,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return GestureDetector(
+      onTap: onTap,
+      child: AnimatedContainer(
+        duration: const Duration(milliseconds: 180),
+        padding: const EdgeInsets.symmetric(
+            horizontal: 18, vertical: 8),
+        decoration: BoxDecoration(
+          color: selected
+              ? theme.colorScheme.primary
+              : Colors.transparent,
+          borderRadius: BorderRadius.circular(999),
+          border: Border.all(
+            color: selected
+                ? theme.colorScheme.primary
+                : theme.dividerColor,
+          ),
+        ),
+        child: Text(
+          label,
+          style: TextStyle(
+            color: selected
+                ? theme.colorScheme.onPrimary
+                : theme.textTheme.bodyMedium?.color,
+            fontSize: 13,
+            fontWeight: selected
+                ? FontWeight.w600
+                : FontWeight.normal,
           ),
         ),
       ),
@@ -377,71 +555,102 @@ class _DashboardBottomBar extends StatelessWidget {
   }
 }
 
-class _BottomBarItem extends StatelessWidget {
-  final IconData icon;
-  final String label;
-  final int badge;
-  final bool selected;
-  final VoidCallback? onTap;
+// ─── Product card ─────────────────────────────────────────────────────────────
 
-  const _BottomBarItem({
-    required this.icon,
-    required this.label,
-    this.badge = 0,
-    this.selected = false,
-    this.onTap,
-  });
+class _ProductCard extends StatelessWidget {
+  final ProductModel product;
+  final VoidCallback onTap;
+
+  const _ProductCard(
+      {required this.product, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
-    final primary = Theme.of(context).colorScheme.primary;
-    final color = selected ? primary : Colors.grey.shade600;
-
-    return InkWell(
+    final theme = Theme.of(context);
+    return GestureDetector(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(12),
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 2),
+      child: Container(
+        decoration: BoxDecoration(
+          color: theme.cardColor,
+          borderRadius: BorderRadius.circular(16),
+          boxShadow: [
+            BoxShadow(
+              color: theme.shadowColor.withAlpha(10),
+              blurRadius: 14,
+              offset: const Offset(0, 4),
+            ),
+          ],
+        ),
         child: Column(
-          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Stack(
-              clipBehavior: Clip.none,
-              children: [
-                Icon(icon, color: color, size: 21),
-                if (badge > 0)
-                  Positioned(
-                    right: -7,
-                    top: -6,
-                    child: Container(
-                      width: 15,
-                      height: 15,
-                      decoration: const BoxDecoration(
-                        color: Colors.red,
-                        shape: BoxShape.circle,
+            Expanded(
+              flex: 54,
+              child: ClipRRect(
+                borderRadius: const BorderRadius.vertical(
+                    top: Radius.circular(16)),
+                child: product.imageUrl.isNotEmpty
+                    ? Image.network(
+                        product.imageUrl,
+                        width: double.infinity,
+                        fit: BoxFit.cover,
+                        errorBuilder: (ctx, _, __) =>
+                            _imgFallback(ctx),
+                      )
+                    : _imgFallback(context),
+              ),
+            ),
+            Expanded(
+              flex: 46,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(
+                    10, 8, 10, 10),
+                child: Column(
+                  crossAxisAlignment:
+                      CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      product.name,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        height: 1.25,
+                        color: theme.textTheme.bodyLarge?.color,
                       ),
-                      alignment: Alignment.center,
+                    ),
+                    const Spacer(),
+                    Text(
+                      formatRupiah(product.price),
+                      style: TextStyle(
+                        color: theme.colorScheme.primary,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
+                    const SizedBox(height: 5),
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 3),
+                      decoration: BoxDecoration(
+                        color: theme.colorScheme.surfaceContainerHighest,
+                        borderRadius:
+                            BorderRadius.circular(999),
+                      ),
                       child: Text(
-                        '$badge',
-                        style: const TextStyle(
-                          color: Colors.white,
-                          fontSize: 8.5,
-                          height: 1,
+                        product.category,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(
+                          fontSize: 10,
+                          color: theme.colorScheme.primary,
+                          fontWeight: FontWeight.w500,
                         ),
                       ),
                     ),
-                  ),
-              ],
-            ),
-            const SizedBox(height: 2),
-            Text(
-              label,
-              maxLines: 1,
-              overflow: TextOverflow.ellipsis,
-              style: TextStyle(
-                color: color,
-                fontSize: 10.5,
-                height: 1.0,
+                  ],
+                ),
               ),
             ),
           ],
@@ -449,7 +658,88 @@ class _BottomBarItem extends StatelessWidget {
       ),
     );
   }
+
+  Widget _imgFallback(BuildContext context) {
+    final theme = Theme.of(context);
+    return Container(
+      color: theme.colorScheme.surface,
+      child: Center(
+        child: Icon(
+          Icons.image_not_supported_outlined,
+          color: theme.hintColor,
+          size: 32,
+        ),
+      ),
+    );
+  }
+} // end _ProductCard
+
+// ─── Empty / Error views ──────────────────────────────────────────────────────
+
+class _EmptyProductView extends StatelessWidget {
+  const _EmptyProductView();
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          Icon(Icons.search_off_rounded,
+              size: 64, color: theme.hintColor),
+          const SizedBox(height: 16),
+          Text(
+            'Produk tidak ditemukan',
+            style: TextStyle(
+                color: theme.textTheme.bodyMedium?.color,
+                fontSize: 15),
+          ),
+        ],
+      ),
+    );
+  }
 }
+
+class _ErrorView extends StatelessWidget {
+  final String message;
+  final VoidCallback onRetry;
+
+  const _ErrorView(
+      {required this.message, required this.onRetry});
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Center(
+      child: Padding(
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisAlignment: MainAxisAlignment.center,
+          children: [
+            Icon(Icons.error_outline_rounded,
+                size: 56, color: theme.colorScheme.error),
+            const SizedBox(height: 16),
+            Text(
+              message,
+              textAlign: TextAlign.center,
+              style:
+                  TextStyle(color: theme.textTheme.bodyMedium?.color),
+            ),
+            const SizedBox(height: 20),
+            ElevatedButton.icon(
+              icon: const Icon(Icons.refresh_rounded),
+              label: const Text('Coba Lagi'),
+              onPressed: onRetry,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+// ─── Product detail sheet ─────────────────────────────────────────────────────
 
 class _ProductDetailSheet extends StatefulWidget {
   final ProductModel product;
@@ -457,224 +747,296 @@ class _ProductDetailSheet extends StatefulWidget {
   const _ProductDetailSheet({required this.product});
 
   @override
-  State<_ProductDetailSheet> createState() => _ProductDetailSheetState();
+  State<_ProductDetailSheet> createState() =>
+      _ProductDetailSheetState();
 }
 
-class _ProductDetailSheetState extends State<_ProductDetailSheet> {
+class _ProductDetailSheetState
+    extends State<_ProductDetailSheet> {
   int _quantity = 1;
 
   Future<void> _addToCart() async {
+    final theme = Theme.of(context);
     final cartProv = context.read<CartProvider>();
-    final ok = await cartProv.addToCart(widget.product.id, _quantity);
-
-    if (!mounted) {
-      return;
-    }
+    final ok =
+        await cartProv.addToCart(widget.product.id, _quantity);
+    if (!mounted) return;
 
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
-        content: Text(
-          ok
-              ? 'Produk ditambahkan ke keranjang'
-              : (cartProv.error ?? 'Gagal menambahkan produk'),
-        ),
+        content: Text(ok
+            ? 'Produk ditambahkan ke keranjang'
+            : (cartProv.error ??
+                'Gagal menambahkan produk')),
+        backgroundColor: ok
+            ? theme.colorScheme.primary
+            : theme.colorScheme.error,
       ),
     );
 
-    if (ok) {
-      Navigator.pop(context);
-    }
+    if (ok) Navigator.pop(context);
   }
 
   @override
   Widget build(BuildContext context) {
     final product = widget.product;
     final cartProv = context.watch<CartProvider>();
-    final primary = Theme.of(context).colorScheme.primary;
-    final viewInsets = MediaQuery.viewInsetsOf(context);
+    final bottomInset =
+        MediaQuery.viewInsetsOf(context).bottom;
     final screenHeight = MediaQuery.sizeOf(context).height;
 
-    return SafeArea(
-      child: Padding(
-        padding: EdgeInsets.fromLTRB(20, 16, 20, 24 + viewInsets.bottom),
-        child: ConstrainedBox(
-          constraints: BoxConstraints(maxHeight: screenHeight * 0.88),
-          child: SingleChildScrollView(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Center(
-                  child: Container(
-                    width: 44,
-                    height: 4,
-                    decoration: BoxDecoration(
-                      color: Colors.grey.shade300,
-                      borderRadius: BorderRadius.circular(999),
-                    ),
-                  ),
+    final theme = Theme.of(context);
+    return Container(
+      decoration: BoxDecoration(
+        color: theme.scaffoldBackgroundColor,
+        borderRadius:
+            const BorderRadius.vertical(top: Radius.circular(28)),
+      ),
+      constraints:
+          BoxConstraints(maxHeight: screenHeight * 0.9),
+      padding: EdgeInsets.only(bottom: bottomInset),
+      child: SafeArea(
+        top: false,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const SizedBox(height: 12),
+            Center(
+              child: Container(
+                width: 40,
+                height: 4,
+                decoration: BoxDecoration(
+                  color: theme.dividerColor,
+                  borderRadius:
+                      BorderRadius.circular(999),
                 ),
-                const SizedBox(height: 18),
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(18),
-                  child: product.imageUrl.isNotEmpty
-                      ? Image.network(
-                          product.imageUrl,
-                          height: 220,
-                          width: double.infinity,
-                          fit: BoxFit.cover,
-                          errorBuilder: (_, __, ___) => Container(
-                            height: 220,
-                            color: Colors.grey.shade200,
-                            child:
-                                const Icon(Icons.image_not_supported, size: 54),
-                          ),
-                        )
-                      : Container(
-                          height: 220,
-                          width: double.infinity,
-                          color: Colors.grey.shade200,
-                          child:
-                              const Icon(Icons.image_not_supported, size: 54),
-                        ),
-                ),
-                const SizedBox(height: 18),
-                Text(
-                  product.category,
-                  style: TextStyle(color: primary, fontWeight: FontWeight.w700),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  product.name,
-                  style: const TextStyle(
-                      fontSize: 20, fontWeight: FontWeight.bold),
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  formatRupiah(product.price),
-                  style: TextStyle(
-                    fontSize: 18,
-                    fontWeight: FontWeight.bold,
-                    color: primary,
-                  ),
-                ),
-                const SizedBox(height: 12),
-                Text(
-                  product.description.isNotEmpty
-                      ? product.description
-                      : 'Produk diecast koleksi dengan detail menarik dan kondisi siap dibeli.',
-                  style: TextStyle(color: Colors.grey.shade700, height: 1.45),
-                ),
-                const SizedBox(height: 16),
-                Wrap(
-                  spacing: 12,
-                  runSpacing: 12,
-                  crossAxisAlignment: WrapCrossAlignment.center,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Flexible(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(
+                    20, 8, 20, 0),
+                child: Column(
+                  crossAxisAlignment:
+                      CrossAxisAlignment.start,
                   children: [
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 12,
-                        vertical: 8,
-                      ),
-                      decoration: BoxDecoration(
-                        color: Colors.grey.shade100,
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                      child: Text('Stok: ${product.stock}'),
+                    ClipRRect(
+                      borderRadius:
+                          BorderRadius.circular(20),
+                      child: product.imageUrl.isNotEmpty
+                          ? Image.network(
+                              product.imageUrl,
+                              height: 220,
+                              width: double.infinity,
+                              fit: BoxFit.cover,
+                              errorBuilder:
+                                  (_, __, ___) =>
+                                      _sheetImgFallback(),
+                            )
+                          : _sheetImgFallback(),
                     ),
+                    const SizedBox(height: 20),
                     Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 6,
-                      ),
+                      padding:
+                          const EdgeInsets.symmetric(
+                              horizontal: 10, vertical: 4),
                       decoration: BoxDecoration(
-                        border: Border.all(color: Colors.grey.shade300),
-                        borderRadius: BorderRadius.circular(12),
+                        color: theme.colorScheme.surfaceContainerHighest,
+                        borderRadius:
+                            BorderRadius.circular(999),
                       ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          _SheetQtyButton(
-                            icon: Icons.remove,
-                            onTap: _quantity > 1
-                                ? () => setState(() => _quantity--)
-                                : null,
+                      child: Text(
+                        product.category,
+                        style: TextStyle(
+                          color: theme.colorScheme.primary,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 10),
+                    Text(
+                      product.name,
+                      style: TextStyle(
+                        fontSize: 20,
+                        fontWeight: FontWeight.w700,
+                        height: 1.2,
+                        color: theme.textTheme.headlineSmall?.color,
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    Text(
+                      formatRupiah(product.price),
+                      style: TextStyle(
+                        fontSize: 22,
+                        fontWeight: FontWeight.w800,
+                        color: theme.colorScheme.primary,
+                      ),
+                    ),
+                    const SizedBox(height: 14),
+                    Text(
+                      product.description.isNotEmpty
+                          ? product.description
+                          : 'Produk diecast koleksi dengan detail menarik dan kondisi siap dibeli.',
+                      style: TextStyle(
+                        color: theme.textTheme.bodyMedium?.color,
+                        height: 1.5,
+                        fontSize: 14,
+                      ),
+                    ),
+                    const SizedBox(height: 20),
+                    Row(
+                      children: [
+                        Container(
+                          padding:
+                              const EdgeInsets.symmetric(
+                                  horizontal: 12,
+                                  vertical: 8),
+                          decoration: BoxDecoration(
+                            color: theme.colorScheme.secondaryContainer,
+                            borderRadius:
+                                BorderRadius.circular(10),
                           ),
-                          Padding(
-                            padding: const EdgeInsets.symmetric(horizontal: 14),
-                            child: Text(
-                              '$_quantity',
-                              style: const TextStyle(
-                                fontWeight: FontWeight.bold,
-                                fontSize: 16,
-                              ),
+                          child: Text(
+                            'Stok: ${product.stock}',
+                            style: TextStyle(
+                              fontWeight: FontWeight.w500,
+                              fontSize: 13,
+                              color: theme.colorScheme.onSecondaryContainer,
                             ),
                           ),
-                          _SheetQtyButton(
-                            icon: Icons.add,
-                            onTap: _quantity < product.stock
-                                ? () => setState(() => _quantity++)
-                                : null,
+                        ),
+                        const Spacer(),
+                        Container(
+                          decoration: BoxDecoration(
+                            border: Border.all(
+                                color:
+                                    theme.dividerColor),
+                            borderRadius:
+                                BorderRadius.circular(12),
                           ),
-                        ],
-                      ),
+                          child: Row(
+                            children: [
+                              _QtyBtn(
+                                icon: Icons.remove_rounded,
+                                onTap: _quantity > 1
+                                    ? () => setState(
+                                        () => _quantity--)
+                                    : null,
+                              ),
+                              SizedBox(
+                                width: 44,
+                                child: Text(
+                                  '$_quantity',
+                                  textAlign:
+                                      TextAlign.center,
+                                  style: const TextStyle(
+                                    fontWeight:
+                                        FontWeight.w700,
+                                    fontSize: 16,
+                                  ),
+                                ),
+                              ),
+                              _QtyBtn(
+                                icon: Icons.add_rounded,
+                                onTap: _quantity <
+                                        product.stock
+                                    ? () => setState(
+                                        () => _quantity++)
+                                    : null,
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
                     ),
+                    const SizedBox(height: 24),
                   ],
                 ),
-                const SizedBox(height: 20),
-                SizedBox(
-                  width: double.infinity,
-                  child: ElevatedButton.icon(
-                    onPressed: product.stock <= 0 || cartProv.isAdding
-                        ? null
-                        : _addToCart,
-                    icon: cartProv.isAdding
-                        ? const SizedBox(
-                            width: 18,
-                            height: 18,
-                            child: CircularProgressIndicator(strokeWidth: 2),
-                          )
-                        : const Icon(Icons.add_shopping_cart),
-                    label: Text(
-                      product.stock <= 0 ? 'Stok Habis' : 'Tambah ke Keranjang',
-                    ),
-                    style: ElevatedButton.styleFrom(
-                      padding: const EdgeInsets.symmetric(vertical: 15),
-                    ),
+              ),
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(
+                  20, 8, 20, 16),
+              child: SizedBox(
+                width: double.infinity,
+                height: 52,
+                child: ElevatedButton.icon(
+                  onPressed:
+                      product.stock <= 0 || cartProv.isAdding
+                          ? null
+                          : _addToCart,
+                  icon: cartProv.isAdding
+                      ? SizedBox(
+                          width: 20,
+                          height: 20,
+                          child:
+                              CircularProgressIndicator(
+                            strokeWidth: 2,
+                            color: theme.colorScheme.onPrimary,
+                          ),
+                        )
+                      : const Icon(
+                          Icons.add_shopping_cart_rounded),
+                  label: Text(
+                    product.stock <= 0
+                        ? 'Stok Habis'
+                        : 'Tambah ke Keranjang',
                   ),
                 ),
-              ],
+              ),
             ),
-          ),
+          ],
         ),
       ),
     );
   }
-}
 
-class _SheetQtyButton extends StatelessWidget {
+  Widget _sheetImgFallback() {
+    final theme = Theme.of(context);
+    return Container(
+      height: 220,
+      width: double.infinity,
+      decoration: BoxDecoration(
+        color: theme.colorScheme.surface,
+        borderRadius: BorderRadius.circular(20),
+      ),
+      child: Center(
+        child: Icon(
+          Icons.image_not_supported_outlined,
+          size: 48,
+          color: theme.hintColor,
+        ),
+      ),
+    );
+  }
+} // end _ProductDetailSheetState
+
+// ─── Qty button ───────────────────────────────────────────────────────────────
+
+class _QtyBtn extends StatelessWidget {
   final IconData icon;
   final VoidCallback? onTap;
 
-  const _SheetQtyButton({
-    required this.icon,
-    required this.onTap,
-  });
+  const _QtyBtn({required this.icon, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
+    final theme = Theme.of(context);
     return InkWell(
       onTap: onTap,
       borderRadius: BorderRadius.circular(10),
-      child: Container(
-        width: 34,
-        height: 34,
-        decoration: BoxDecoration(
-          border: Border.all(color: Colors.grey.shade300),
-          borderRadius: BorderRadius.circular(10),
+      child: SizedBox(
+        width: 40,
+        height: 40,
+        child: Icon(
+          icon,
+          size: 20,
+          color: onTap == null
+              ? theme.disabledColor
+              : theme.colorScheme.primary,
         ),
-        alignment: Alignment.center,
-        child: Icon(icon, size: 18),
       ),
     );
   }
