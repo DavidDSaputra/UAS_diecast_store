@@ -2,6 +2,7 @@ package handlers
 
 import (
 	"net/http"
+	"os"
 	"strconv"
 
 	"gin-backend/models"
@@ -90,6 +91,44 @@ func (h *OrderHandler) GetOrderDetail(c *gin.Context) {
 	}
 
 	c.JSON(http.StatusOK, gin.H{"success": true, "data": order})
+}
+
+// PaymentWebhook adalah endpoint server-to-server tanpa autentikasi user.
+// Dipanggil langsung oleh e-wallet Flutter setelah transfer berhasil.
+func (h *OrderHandler) PaymentWebhook(c *gin.Context) {
+	expectedSecret := os.Getenv("WEBHOOK_SECRET")
+	if expectedSecret == "" || c.GetHeader("X-Webhook-Secret") != expectedSecret {
+		c.JSON(http.StatusUnauthorized, gin.H{"success": false, "message": "unauthorized"})
+		return
+	}
+
+	var req struct {
+		OrderID       uint   `json:"order_id" binding:"required"`
+		Status        string `json:"status" binding:"required"`
+		Reference     string `json:"reference"`
+		TransactionID string `json:"transaction_id"`
+	}
+	if err := c.ShouldBindJSON(&req); err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": err.Error()})
+		return
+	}
+
+	if req.Status != "success" {
+		c.JSON(http.StatusOK, gin.H{"success": true, "message": "status bukan success, diabaikan"})
+		return
+	}
+
+	order, err := h.orderService.ConfirmPaymentWebhook(req.OrderID, req.Reference, req.TransactionID)
+	if err != nil {
+		c.JSON(http.StatusBadRequest, gin.H{"success": false, "message": err.Error()})
+		return
+	}
+
+	c.JSON(http.StatusOK, gin.H{
+		"success": true,
+		"message": "pembayaran berhasil dikonfirmasi via webhook",
+		"data":    order,
+	})
 }
 
 func (h *OrderHandler) ConfirmPayment(c *gin.Context) {

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart';
 import '../../../../core/constants/api_constants.dart';
 import '../../../../core/services/dio_client.dart';
 import '../../domain/repositories/order_repository.dart';
@@ -12,16 +13,19 @@ class OrderRepositoryImpl implements OrderRepository {
     required String otpCode,
     required String otpType,
   }) async {
+    final payload = {
+      'shipping_address': shippingAddress,
+      'notes': notes ?? '',
+      'payment_method': paymentMethod,
+      'otp_code': otpCode,
+      'otp_type': otpType,
+    };
+    debugPrint('[CHECKOUT] payload: $payload');
     final response = await DioClient.instance.post(
       ApiConstants.checkout,
-      data: {
-        'shipping_address': shippingAddress,
-        'notes': notes ?? '',
-        'payment_method': paymentMethod,
-        'otp_code': otpCode,
-        'otp_type': otpType,
-      },
+      data: payload,
     );
+    debugPrint('[CHECKOUT] response: ${response.statusCode} ${response.data}');
     final data = response.data['data'] as Map<String, dynamic>;
     return OrderModel.fromJson(data);
   }
@@ -64,15 +68,23 @@ class OrderRepositoryImpl implements OrderRepository {
     String? reference,
     String? transactionId,
   }) async {
-    final response = await DioClient.instance.post(
-      '${ApiConstants.orders}/$orderId/payment-confirm',
-      data: {
-        'status': status,
-        'reference': reference ?? '',
-        'transaction_id': transactionId ?? '',
-      },
-    );
-    final data = response.data['data'] as Map<String, dynamic>;
-    return OrderModel.fromJson(data);
+    final payload = {
+      'status': status,
+      'reference': reference ?? '',
+      'transaction_id': transactionId ?? '',
+    };
+    try {
+      debugPrint('[CONFIRM_PAYMENT] POST ${ApiConstants.orders}/$orderId/payment-confirm payload: $payload');
+      final response = await DioClient.instance.post(
+        '${ApiConstants.orders}/$orderId/payment-confirm',
+        data: payload,
+      );
+      debugPrint('[CONFIRM_PAYMENT] response: ${response.statusCode} ${response.data}');
+      final data = response.data['data'] as Map<String, dynamic>;
+      return OrderModel.fromJson(data);
+    } catch (e) {
+      debugPrint('[CONFIRM_PAYMENT] error: $e');
+      rethrow;
+    }
   }
 }

@@ -49,8 +49,10 @@ func (s *OrderService) Checkout(userID uint, req *models.CheckoutRequest) (*mode
 		}
 		totalAmount += item.Product.Price * float64(item.Quantity)
 	}
-	if err := s.otpService.Verify(userID, req.OTPCode, req.OTPType, "checkout"); err != nil {
-		return nil, err
+	if req.PaymentMethod != "global_institute_pay" {
+		if err := s.otpService.Verify(userID, req.OTPCode, req.OTPType, "checkout"); err != nil {
+			return nil, err
+		}
 	}
 
 	order := &models.Order{
@@ -145,6 +147,32 @@ func (s *OrderService) ConfirmPayment(userID, orderID uint, req *models.PaymentC
 	}
 
 	return s.orderRepo.FindByIDAndUser(orderID, userID)
+}
+
+// ConfirmPaymentWebhook confirms payment from a server-to-server webhook call.
+// Unlike ConfirmPayment, this does not require a userID since the call comes from the e-wallet backend.
+func (s *OrderService) ConfirmPaymentWebhook(orderID uint, reference, transactionID string) (*models.Order, error) {
+	var order models.Order
+	if err := config.DB.Where("id = ?", orderID).First(&order).Error; err != nil {
+		return nil, errors.New("order tidak ditemukan")
+	}
+
+	if order.PaymentMethod != "global_institute_pay" {
+		return nil, errors.New("bukan pembayaran Dompet Kampus")
+	}
+
+	expectedInvoice := fmt.Sprintf("INV-%d", order.ID)
+	if reference != "" && reference != order.PaymentReference && reference != expectedInvoice {
+		return nil, errors.New("referensi pembayaran tidak cocok")
+	}
+
+	if order.Status != "paid" {
+		if err := s.orderRepo.UpdatePaymentResult(&order, "paid", transactionID); err != nil {
+			return nil, err
+		}
+	}
+
+	return s.orderRepo.FindByIDAndUser(order.ID, order.UserID)
 }
 
 func generatePaymentReference(paymentMethod string) string {
