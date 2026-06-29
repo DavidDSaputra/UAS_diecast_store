@@ -1,18 +1,13 @@
-import 'package:flutter/foundation.dart';
-
 class ApiConstants {
   static const String _baseUrlOverride = String.fromEnvironment('API_BASE_URL');
+  static const String _physicalDeviceBaseUrl = 'http://192.168.110.79:8082/v1';
 
   static String get baseUrl {
     if (_baseUrlOverride.isNotEmpty) {
       return _baseUrlOverride;
     }
 
-    // Android emulator cannot reach the host machine through 127.0.0.1.
-    final host = !kIsWeb && defaultTargetPlatform == TargetPlatform.android
-        ? '10.0.2.2'
-        : '127.0.0.1';
-    return 'http://$host:8082/v1';
+    return _physicalDeviceBaseUrl;
   }
 
   static const String verifyToken = '/auth/verify-token';
