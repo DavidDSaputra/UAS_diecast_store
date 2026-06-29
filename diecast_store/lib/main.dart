@@ -6,6 +6,7 @@ import 'core/routes/app_router.dart';
 import 'core/services/global_institute_pay_service.dart';
 import 'core/theme/app_theme.dart';
 import 'features/auth/presentation/providers/auth_provider.dart';
+import 'features/theme/presentation/providers/theme_provider.dart';
 import 'features/cart/presentation/providers/cart_provider.dart';
 import 'features/dashboard/presentation/providers/product_provider.dart';
 import 'features/order/presentation/providers/order_provider.dart';
@@ -32,14 +33,21 @@ class DiecastStoreApp extends StatelessWidget {
         ChangeNotifierProvider(create: (_) => ProductProvider()),
         ChangeNotifierProvider(create: (_) => CartProvider()),
         ChangeNotifierProvider(create: (_) => OrderProvider()),
+        ChangeNotifierProvider(create: (_) => ThemeProvider()),
       ],
-      child: MaterialApp(
-        navigatorKey: AppRouter.navigatorKey,
-        title: 'Diecast Store',
-        debugShowCheckedModeBanner: false,
-        theme: AppTheme.light,
-        initialRoute: AppRouter.splash,
-        routes: AppRouter.routes,
+      child: Consumer<ThemeProvider>(
+        builder: (context, themeProvider, _) {
+          return MaterialApp(
+            navigatorKey: AppRouter.navigatorKey,
+            title: 'Diecast Store',
+            debugShowCheckedModeBanner: false,
+            themeMode: themeProvider.themeMode,
+            theme: AppTheme.light,
+            darkTheme: AppTheme.dark,
+            initialRoute: AppRouter.splash,
+            routes: AppRouter.routes,
+          );
+        },
       ),
     );
   }

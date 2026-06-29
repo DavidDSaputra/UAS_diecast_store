@@ -1,18 +1,22 @@
 import 'package:flutter/material.dart';
 
 class AppColors {
-  static const Color primary = Color(0xFFB71C1C);
-  static const Color primaryLight = Color(0xFFEF5350);
-  static const Color primaryDark = Color(0xFF880E4F);
-  static const Color accent = Color(0xFFFFA000);
+  // Brand — dari icon launcher
+  static const Color primary = Color(0xFFFE750E);     // Orange
+  static const Color primaryDark = Color(0xFFCC5A00); // Deep orange
+  static const Color dark = Color(0xFF1D1D1D);        // Charcoal / near black
+  static const Color chipBg = Color(0xFFFFF3EC);      // Light orange tint
 
-  static const Color background = Color(0xFFF8F8F8);
+  // Surfaces
+  static const Color background = Color(0xFFFBFBFB);  // Near white
   static const Color surface = Colors.white;
+
+  // Text
+  static const Color textPrimary = Color(0xFF1D1D1D);
+  static const Color textSecondary = Color(0xFF5C5C5C);
+  static const Color textHint = Color(0xFFAAAAAA);
+
+  // Misc
+  static const Color divider = Color(0xFFE8E8E8);
   static const Color error = Color(0xFFD32F2F);
-
-  static const Color textPrimary = Color(0xFF212121);
-  static const Color textSecondary = Color(0xFF616161);
-  static const Color textHint = Color(0xFF9E9E9E);
-
-  static const Color divider = Color(0xFFBDBDBD);
 }
